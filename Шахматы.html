@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Шахматы</title>
+<meta name="claude:search" content="Шахматы для двух игроков на одном экране без сети: стандартные, Chess960 (Фишер) и своя расстановка фигур. Полные правила, мат, пат, рокировка.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f4f1ea;--fg:#222;--l:#ecd9b0;--d:#b58863;--hl:#f6e05e;--card:#fff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#1d1d1f;--fg:#eee;--l:#c9b48a;--d:#8a6a4a;--card:#2a2a2d}}
+:root[data-theme=dark]{--bg:#1d1d1f;--fg:#eee;--l:#c9b48a;--d:#8a6a4a;--card:#2a2a2d}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;gap:10px;padding:12px}
+h1{font-size:20px;margin:4px}
+.card{background:var(--card);border-radius:12px;padding:10px;display:flex;gap:8px;flex-wrap:wrap;justify-content:center;align-items:center;max-width:480px;width:100%;box-sizing:border-box}
+button{font:inherit;padding:8px 12px;border-radius:8px;border:1px solid #8886;background:var(--bg);color:var(--fg);cursor:pointer}
+button.on{outline:3px solid #e0a000}
+#bd{display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr);width:min(96vw,480px);aspect-ratio:1;border-radius:6px;overflow:hidden;user-select:none}
+.q{display:flex;align-items:center;justify-content:center;position:relative;cursor:pointer}
+.q.l{background:var(--l)}.q.d{background:var(--d)}
+.q.s{background:var(--hl)}.q.lm{box-shadow:inset 0 0 0 3px #e0a000}.q.k{background:#e5484d!important}
+.g{font-family:'Segoe UI Symbol','Noto Sans Symbols 2','DejaVu Sans','Arial Unicode MS',sans-serif;font-variant-emoji:text;font-size:min(9vw,46px);line-height:1;display:block}
+.w{color:#fff;text-shadow:1px 0 #222,-1px 0 #222,0 1px #222,0 -1px #222,1px 1px #222,-1px -1px #222,1px -1px #222,-1px 1px #222}.b{color:#1a1a1a;text-shadow:0 0 1px #fff6}
+#pal button{padding:2px 6px;min-width:40px}#pal .g{font-size:28px}
+#st{font-weight:600;min-height:1.4em;text-align:center}
+.h{display:none}
+</style></head><body>
+<h1>♞ Шахматы</h1>
+<div class="card" id="menu">
+ <button onclick="start('std')">Стандарт</button>
+ <button onclick="start('960')">Шахматы 960</button>
+ <button onclick="setup()">Своя расстановка</button>
+</div>
+<div class="card h" id="sp">
+ <div id="pal" style="display:flex;flex-wrap:wrap;gap:4px;justify-content:center"></div>
+ <button id="tw" onclick="ed.t=ed.t==='w'?'b':'w';draw()"></button>
+ <button onclick="ed.b=Array(64).fill('');draw()">Очистить</button>
+ <button onclick="ed.b=init().b;draw()">Стандарт</button>
+ <button onclick="go()" style="font-weight:700">Начать</button>
+ <button onclick="menu()">Назад</button>
+</div>
+<div id="st"></div>
+<div id="bd" class="h"></div>
+<div class="card h" id="gc"><button onclick="S=S0;sel=-1;mv=[];draw()">Заново</button><button onclick="menu()">В меню</button></div>
+<script>
+const GL={p:'♟\uFE0E',n:'♞\uFE0E',b:'♝\uFE0E',r:'♜\uFE0E',q:'♛\uFE0E',k:'♚\uFE0E'};
+const isW=p=>p&&p===p.toUpperCase();
+const N=[[1,2],[2,1],[-1,2],[-2,1],[1,-2],[2,-1],[-1,-2],[-2,-1]];
+const D=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
+const ok=(r,c)=>r>=0&&r<8&&c>=0&&c<8;
+const init=()=>mk([...'rnbqkbnr'].concat(Array(8).fill('p'),Array(32).fill(''),Array(8).fill('P'),[...'RNBQKBNR']),'w');
+function mk(b,t){const c={K:null,Q:null,k:null,q:null};
+ for(const[ch,lo,ks,qs]of[['K',56,'K','Q'],['k',0,'k','q']]){const k=b.indexOf(ch);if(k<lo||k>lo+7)continue;const rk=ch==='K'?'R':'r';
+  for(let i=lo;i<lo+8;i++)if(b[i]===rk){if(i>k)c[ks]=i;else if(c[qs]===null)c[qs]=i}}
+ return{b,t,c,e:-1,l:[-1,-1]}}
+function r960(){const r=Array(8).fill(''),fr=()=>r.map((x,i)=>x?-1:i).filter(i=>i>=0),pk=a=>a[Math.floor(Math.random()*a.length)];
+ r[pk([0,2,4,6])]='b';r[pk([1,3,5,7])]='b';r[pk(fr())]='q';r[pk(fr())]='n';r[pk(fr())]='n';
+ [...'rkr'].forEach((ch,i)=>{r[fr()[0]]=ch});
+ const b=Array(64).fill('');r.forEach((ch,i)=>{b[i]=ch;b[56+i]=ch.toUpperCase();b[8+i]='p';b[48+i]='P'});return mk(b,'w')}
+function attacked(b,sq,by){const r=sq>>3,c=sq&7,W=by==='w',at=(y,x,ch)=>ok(y,x)&&b[y*8+x]===(W?ch.toUpperCase():ch),pr=W?r+1:r-1;
+ if(at(pr,c-1,'p')||at(pr,c+1,'p'))return true;
+ for(const[a,d]of N)if(at(r+a,c+d,'n'))return true;
+ for(const[a,d]of D)if(at(r+a,c+d,'k'))return true;
+ for(const[a,d]of D){let y=r+a,x=c+d;while(ok(y,x)){const q=b[y*8+x];if(q){if(isW(q)===W){const T=q.toLowerCase();if(T==='q'||(a&&d?T==='b':T==='r'))return true}break}y+=a;x+=d}}
+ return false}
+function pseudo(s,f){const b=s.b,p=b[f];if(!p)return[];const w=isW(p),r=f>>3,c=f&7,o=[],T=p.toLowerCase(),en=w?'b':'w';
+ const add=(y,x)=>{if(!ok(y,x))return false;const t=y*8+x,q=b[t];if(q&&isW(q)===w)return false;o.push(t);return !q};
+ if(T==='p'){const d=w?-1:1;if(ok(r+d,c)&&!b[(r+d)*8+c]){o.push((r+d)*8+c);if(r===(w?6:1)&&!b[(r+2*d)*8+c])o.push((r+2*d)*8+c)}
+  for(const dc of[-1,1]){const x=c+dc;if(x<0||x>7||!ok(r+d,x))continue;const t=(r+d)*8+x;if((b[t]&&isW(b[t])!==w)||t===s.e)o.push(t)}}
+ else if(T==='n')for(const[a,d]of N)add(r+a,c+d);
+ else if(T==='k'){for(const[a,d]of D)add(r+a,c+d);
+  if(!attacked(b,f,en)){const B=w?56:0;
+   for(const sd of w?['K','Q']:['k','q']){const R=s.c[sd];if(R==null||b[R]!==(w?'R':'r'))continue;const ks=sd.toLowerCase()==='k',kt=B+(ks?6:2),rt=B+(ks?5:3);
+    let free=true;for(let q=Math.min(f,kt,R,rt);q<=Math.max(f,kt,R,rt);q++)if(q!==f&&q!==R&&b[q])free=false;
+    if(!free)continue;const nb=[...b];nb[f]='';let safe=true;
+    for(let q=Math.min(f,kt);q<=Math.max(f,kt);q++)if(attacked(nb,q,en))safe=false;
+    if(safe)o.push(R)}}}
+ else for(const[a,d]of D){if(T==='r'&&a&&d)continue;if(T==='b'&&!(a&&d))continue;let k=1;while(add(r+a*k,c+d*k))k++}
+ return o}
+function apply(s,f,t){const b=[...s.b],p=b[f],w=isW(p),T=p.toLowerCase(),c={...s.c};let e=-1;
+ if(T==='k'&&b[t]&&isW(b[t])===w){const B=w?56:0,k=t>f,rk=b[t];b[f]='';b[t]='';b[B+(k?6:2)]=p;b[B+(k?5:3)]=rk}
+ else{if(T==='p'&&t===s.e)b[(f>>3)*8+(t&7)]='';
+  if(T==='p'&&Math.abs(t-f)===16)e=(f+t)/2;
+  b[t]=p;b[f]='';if(T==='p'&&(t>>3===0||t>>3===7))b[t]=w?'Q':'q'}
+ if(T==='k')for(const x of w?['K','Q']:['k','q'])c[x]=null;
+ for(const x in c)if(c[x]===f||c[x]===t)c[x]=null;
+ return{b,t:s.t==='w'?'b':'w',c,e,l:[f,t]}}
+const kingAt=(b,w)=>b.indexOf(w?'K':'k');
+function legal(s,f){const w=isW(s.b[f]);return pseudo(s,f).filter(t=>{const n=apply(s,f,t);return !attacked(n.b,kingAt(n.b,w),w?'b':'w')})}
+function status(s){const w=s.t==='w';let any=false;for(let i=0;i<64&&!any;i++)if(s.b[i]&&isW(s.b[i])===w&&legal(s,i).length)any=true;
+ const chk=attacked(s.b,kingAt(s.b,w),w?'b':'w');return any?(chk?'check':'ok'):(chk?'mate':'stale')}
+
+let S=null,S0=null,sel=-1,mv=[],phase='menu',ed={b:init().b,t:'w'},tool=null;
+const $=i=>document.getElementById(i);
+function show(){$('menu').classList.toggle('h',phase!=='menu');$('sp').classList.toggle('h',phase!=='setup');$('bd').classList.toggle('h',phase==='menu');$('gc').classList.toggle('h',phase!=='play')}
+function menu(){phase='menu';$('st').textContent='Выберите режим';show()}
+function start(m){S0=m==='960'?r960():init();S=S0;sel=-1;mv=[];phase='play';draw()}
+function setup(){phase='setup';tool=null;draw()}
+function go(){const b=ed.b,K=b.filter(x=>x==='K').length,k=b.filter(x=>x==='k').length;
+ if(K!==1||k!==1){$('st').textContent='Нужно ровно по одному королю каждого цвета';return}
+ if(b.some((x,i)=>(x==='P'||x==='p')&&(i<8||i>55))){$('st').textContent='Пешки не могут стоять на крайних горизонталях';return}
+ const w=ed.t==='w';if(attacked(b,kingAt(b,!w),w?'w':'b')){$('st').textContent='Король стороны, не имеющей хода, под шахом — так нельзя';return}
+ S0=mk([...b],ed.t);S=S0;sel=-1;mv=[];phase='play';draw()}
+function glyph(p){const s=document.createElement('span');s.className='g '+(isW(p)?'w':'b');s.textContent=GL[p.toLowerCase()];return s}
+function draw(){show();const bd=$('bd');bd.innerHTML='';
+ if(phase==='setup'){
+  const pal=$('pal');pal.innerHTML='';
+  for(const p of['K','Q','R','B','N','P','k','q','r','b','n','p','']){const bt=document.createElement('button');if(p)bt.appendChild(glyph(p));else bt.textContent='✕';if(tool===p)bt.className='on';bt.onclick=()=>{tool=p;draw()};pal.appendChild(bt)}
+  $('tw').textContent='Ходят: '+(ed.t==='w'?'белые':'чёрные');
+  $('st').textContent='Выберите фигуру и нажимайте на клетки';
+  for(let i=0;i<64;i++){const q=document.createElement('div');q.className='q '+(((i>>3)+(i&7))%2?'d':'l');if(ed.b[i])q.appendChild(glyph(ed.b[i]));q.onclick=()=>{if(tool!==null){ed.b[i]=tool;draw()}};bd.appendChild(q)}
+  return}
+ if(phase!=='play')return;
+ const st=status(S),w=S.t==='w',kp=st==='check'||st==='mate'?kingAt(S.b,w):-1;
+ for(let i=0;i<64;i++){const q=document.createElement('div'),p=S.b[i];
+  q.className='q '+(((i>>3)+(i&7))%2?'d':'l')+(i===sel?' s':'')+(S.l.includes(i)?' lm':'')+(i===kp?' k':'');
+  if(p)q.appendChild(glyph(p));q.onclick=()=>tap(i);bd.appendChild(q)}
+ $('st').textContent=st==='mate'?'Мат! Победили '+(w?'чёрные':'белые'):st==='stale'?'Пат — ничья':'Ход: '+(w?'белых':'чёрных')+(st==='check'?' — шах!':'')}
+function pick(i){const p=S.b[sel],w=isW(p),own=q=>q&&isW(q)===w;
+ if(p.toLowerCase()!=='k')return mv.includes(i)?i:-1;
+ if(mv.includes(i)&&!own(S.b[i]))return i;
+ const B=w?56:0;for(const R of mv)if(own(S.b[R])){const d=B+(R>sel?6:2);if(d===i||(i===R&&(d===sel||d===R)))return R}
+ return -1}
+function tap(i){const st=status(S);if(st==='mate'||st==='stale')return;
+ if(sel>=0){const t=pick(i);if(t>=0){S=apply(S,sel,t);sel=-1;mv=[];draw();return}}
+ const p=S.b[i];if(p&&isW(p)===(S.t==='w')){sel=i;mv=legal(S,i)}else{sel=-1;mv=[]}draw()}
+menu();
+</script></body></html>
